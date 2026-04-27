@@ -1,0 +1,58 @@
+project_name: "icu-local-study"
+topic: "ICU 脓毒症早期风险分层"
+random_seed: 42
+
+data:
+  data_dir: "final_data"
+  tables:
+    - name: "inward"
+      file: "v_qh_patient_inward.xlsx"
+      sheet: "Sheet1"
+      keys: ["INWARD_VISIT_ID"]
+      time_cols: ["IN_TIME", "OUT_TIME"]
+      pii_cols: ["PATIENT_NAME"]
+    - name: "sign"
+      file: "v_qh_patient_sign.xlsx"
+      sheet: "Sheet1"
+      keys: ["INWARD_VISIT_ID"]
+      time_cols: ["TIME_POINT"]
+    - name: "lab"
+      file: "v_qh_patient_lab.xlsx"
+      sheet: "Sheet1"
+      keys: ["INWARD_VISIT_ID"]
+      time_cols: ["REQUESTED_DATE_TIME", "SPECIMEN_RECEIVED_TIME", "SPECIMEN_EXECUTE_TIME", "LAB_RESULT_TIME"]
+    - name: "lab_result"
+      file: "v_qh_patient_lab_result.xlsx"
+      sheet: "Sheet1"
+      keys: ["INWARD_VISIT_ID"]
+      time_cols: ["LAB_RESULT_TIME"]
+    - name: "order"
+      file: "v_qh_patient_order.xlsx"
+      sheet: "Sheet1"
+      keys: ["INWARD_VISIT_ID"]
+      time_cols: ["ENTER_TIME", "START_TIME", "STOP_TIME"]
+    - name: "emr"
+      file: "v_qh_patient_emr.xlsx"
+      sheet: "Sheet1"
+      keys: ["INWARD_VISIT_ID"]
+      time_cols: ["EMR_TIME"]
+    - name: "diagnose"
+      file: "v_patient_emr_diagnose.xlsx"
+      sheet: "SQL Results"
+      keys: ["INWARD_VISIT_ID"]
+      time_cols: ["TIME_POINT"]
+    - name: "nursing"
+      file: "v_qh_patient_nursing_meno.xlsx"
+      sheet: "SQL Results"
+      keys: ["INWARD_VISIT_ID"]
+      time_cols: ["TIME_POINT"]
+
+cohort:
+  index_time: "IN_TIME"
+  require_icu: true
+  include_icu_status_values: [1]
+
+outcome:
+  type: "placeholder"
+  name: "placeholder"
+

@@ -1,0 +1,126 @@
+Metadata-Version: 2.4
+Name: icu-autoresearch
+Version: 0.1.0
+Summary: Local ICU data auto-research framework (data-first, auditable).
+Requires-Python: >=3.9
+Description-Content-Type: text/markdown
+Requires-Dist: pandas>=2.2
+Requires-Dist: openpyxl>=3.1
+Requires-Dist: pyyaml>=6.0
+Requires-Dist: pydantic>=2.7
+Requires-Dist: numpy>=2.0
+Requires-Dist: scikit-learn>=1.6
+Requires-Dist: scipy>=1.13
+Requires-Dist: matplotlib>=3.9
+Requires-Dist: fastapi>=0.115
+Requires-Dist: uvicorn>=0.30
+Requires-Dist: jinja2>=3.1
+Requires-Dist: python-multipart>=0.0.9
+
+# 重症医学本地数据自动研究框架（auto-sepsis）
+
+你的本地数据位于 `final_data/`（多张 Excel 表）。本项目参考：
+
+- `Auto-claude-code-research-in-sleep (ARIS)`：强调“技能化工作流 + 审计/门禁 + 可复现产物”
+- `AutoResearchClaw`：强调“多阶段 pipeline + PIVOT/REFINE 循环 + 质量门禁 + 论文交付物”
+
+并针对 **本地重症数据** 做了优化：**数据适配优先**、**隐私最小暴露**、**实验与论文强绑定（证据链/审计）**。
+
+## 快速开始
+
+在项目根目录运行：
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -U pip
+python -m pip install -e .
+
+# 1) 扫描本地数据，生成字段字典/主键/时间字段推断
+icu-research data profile --data-dir final_data --out artifacts/data_profile
+
+# 2) 校验研究定义（study_spec DSL，推荐先从示例开始改）
+icu-research spec validate --spec configs/study_spec.example.yaml --base-dir .
+
+# 2) 生成一个“研究运行目录”（可复现：配置快照 + 数据指纹 + 随机种子）
+icu-research run init --topic "ICU 脓毒症早期风险分层" --data-dir final_data --out artifacts/runs
+
+# 3) 执行一个最小端到端示例（先走 cohort→特征→baseline→报告）
+icu-research run execute --run-dir artifacts/runs/<run_id>
+
+# 4) 启动本地 Web（更适合日常交互）
+icu-research web --host 127.0.0.1 --port 8000
+```
+
+## Pipeline：Stage 化执行（支持断点续跑）
+
+框架内部使用 **Stage Pipeline** 执行研究。每个 run 会在：
+
+- `stages/<stage_id>/` 下保存该阶段的产物与 `_DONE.json`（完成标记）
+- `manifest.json` 的 `pipeline.stage_status` 记录阶段状态与产物路径
+
+这带来几个关键好处：
+
+- **断点续跑**：同一个 run 再次执行会自动跳过已完成阶段
+- **可审计**：每个阶段都有独立产物目录，便于追溯
+- **可扩展**：新增课题只需新增一个 Stage 并注册进默认 pipeline
+
+当前内置阶段定义在 `src/icu_autoresearch/stages.py`，核心 Runner 在 `src/icu_autoresearch/pipeline.py`。
+
+## 如何新增一个研究 Stage（开发者指南，简版）
+
+1) 在 `src/icu_autoresearch/stages.py` 新增一个 `Stage` 子类，定义：
+- `stage_id`（稳定、不变）
+- `title`
+- `should_run(ctx)`（可选，决定何时运行）
+- `run(ctx)`：写入产物并返回 `StageResult(artifacts=...)`
+
+2) 把它加入 `default_stages()` 的列表中（决定执行顺序）。
+
+3) 在 `run execute` 或 Web 里创建新 run，执行即可在 `manifest.json` 看到该 stage 状态。
+
+## 核心设计（针对本地 ICU 数据）
+
+- **数据目录（Data Catalog）**：把每张表的主键、时间字段、事件语义写成结构化配置，避免“LLM 猜字段”。
+- **统一事件模型（Event Log）**：将医嘱/检验/生命体征/护理/病历按 `INWARD_VISIT_ID` + 时间轴对齐，形成可重复使用的研究底座。
+- **可复现与审计**：每次研究运行都输出 `manifest.json`（数据指纹、代码版本、参数、随机种子、产物路径）与 `audit.json`（禁止凭空数字）。
+- **HITL 门禁**：在“队列入组/终点定义/混杂控制/结论措辞”处设置人工检查点（默认先做轻量版）。
+
+## 目录结构
+
+```
+auto-sepsis/
+  final_data/                    # 你的本地数据（不改动）
+  src/icu_autoresearch/          # 框架代码（CLI + 数据适配 + 研究管线）
+  configs/                       # 配置样例
+  artifacts/                     # 输出（数据字典、run、报告、图表、审计）
+```
+
+## 输出物（当前骨架版本）
+
+- `artifacts/data_profile/`：表字段、主键候选、时间字段候选、缺失率概览
+- `artifacts/runs/<run_id>/`：
+  - `config.snapshot.yaml`：研究配置快照
+  - `study_spec.snapshot.yaml`：研究定义快照（DSL）
+  - `manifest.json`：可复现清单（含数据指纹）
+  - `reports/paper_draft.md`：论文草稿（结构化章节，引用/数字必须来自产物）
+  - `reports/audit.json`：数字与证据文件的映射（防“凭空结果”）
+
+## 本地 Web 做什么
+
+启动后访问 `http://127.0.0.1:8000`：
+
+- **编辑/粘贴** `study_spec.yaml`
+- **一键校验**（文件存在、sheet 存在、keys/time_cols/pii_cols 字段存在性、是否具备 `IN_TIME/OUT_TIME`）
+- **一键初始化 run**（自动写入 `manifest.json` 与 `study_spec.snapshot.yaml`）
+- **一键执行骨架版**（生成 `paper_draft.md` 与 `audit.json`）
+- **浏览 runs** 与在线查看产物
+
+## 重要提示（隐私与合规）
+
+`final_data/` 中包含姓名等敏感信息（例如 `PATIENT_NAME`）。本框架默认：
+
+- 不在报告中输出任何直接标识符
+- 运行日志会对疑似姓名字段做脱敏（可配置）
+- 输出中只保留聚合统计与模型参数（不导出原始文本）
+

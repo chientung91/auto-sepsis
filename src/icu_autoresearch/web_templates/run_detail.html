@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Run {{ run_id }}</title>
+    <style>
+      body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial; margin: 24px; }
+      pre { background: #f6f8fa; padding: 12px; overflow: auto; }
+      .card { border: 1px solid #e5e7eb; border-radius: 10px; padding: 16px; margin-top: 12px; }
+      .btn { padding: 8px 12px; border: 1px solid #111827; border-radius: 8px; background: #111827; color: white; cursor: pointer; }
+      .muted { color: #6b7280; }
+      a { color: #111827; }
+    </style>
+  </head>
+  <body>
+    <div>
+      <a href="/">← 返回</a>
+      <h2 style="display:inline-block; margin-left:12px;">{{ run_id }}</h2>
+    </div>
+    <p class="muted">目录：<code>artifacts/runs/{{ run_id }}/</code></p>
+
+    <form method="post" action="/run/execute/{{ run_id }}">
+      <button class="btn" type="submit">执行（骨架版）</button>
+    </form>
+
+    <div class="card">
+      <h3>HITL policy</h3>
+      {% if hitl %}
+        <pre>{{ hitl }}</pre>
+      {% endif %}
+      <p class="muted">custom 模式下可按 stage 配置 pre/post 审批开关。</p>
+      <form method="post" action="/run/policy/{{ run_id }}" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+        <select name="stage_id">
+          {% for s in stage_list %}
+            <option value="{{ s.stage_id }}">{{ s.stage_id }} — {{ s.title }}</option>
+          {% endfor %}
+        </select>
+        <label class="muted">pre</label>
+        <select name="require_pre">
+          <option value="0">0</option>
+          <option value="1">1</option>
+        </select>
+        <label class="muted">post</label>
+        <select name="require_post">
+          <option value="0">0</option>
+          <option value="1">1</option>
+        </select>
+        <label class="muted">guidance</label>
+        <select name="allow_guidance">
+          <option value="0">0</option>
+          <option value="1">1</option>
+        </select>
+        <button class="btn2" type="submit">保存 policy</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h3>Inject guidance (co-pilot/custom)</h3>
+      <form method="post" action="/run/guide/{{ run_id }}">
+        <div style="display:flex; gap:10px; align-items:center; margin-bottom:10px;">
+          <label class="muted">stage</label>
+          <select name="stage_id">
+            {% for s in stage_list %}
+              <option value="{{ s.stage_id }}">{{ s.stage_id }} — {{ s.title }}</option>
+            {% endfor %}
+          </select>
+          <label class="muted">format</label>
+          <select name="format">
+            <option value="text">text</option>
+            <option value="yaml">yaml</option>
+            <option value="json">json</option>
+          </select>
+        </div>
+        <textarea name="message" placeholder="可填纯文本，或填 YAML/JSON（将保存到 stages/<stage_id>/guide.txt 或 guide.yaml/guide.json）" style="width:100%; min-height:160px;"></textarea>
+        <button class="btn2" type="submit" style="margin-top:10px;">保存 guidance</button>
+      </form>
+      <p class="muted" style="margin-top:10px;">也可以用下面的“快捷表单”生成结构化 guidance（写入 guide.yaml）。</p>
+    </div>
+
+    <div class="card">
+      <h3>Guidance 快捷表单</h3>
+      <form method="post" action="/run/guide_form/{{ run_id }}">
+        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+          <label class="muted">stage</label>
+          <select name="stage_id">
+            <option value="10_sepsis_misdx">10_sepsis_misdx</option>
+            <option value="20_bundle_timing_v1v2">20_bundle_timing_v1v2</option>
+            <option value="30_bundle_target_trial_v3">30_bundle_target_trial_v3</option>
+          </select>
+          <label class="muted">lactate_threshold</label>
+          <input type="text" name="lactate_threshold" placeholder="e.g. 2.0" />
+          <label class="muted">map_threshold</label>
+          <input type="text" name="map_threshold" placeholder="e.g. 65" />
+          <label class="muted">tf_grid</label>
+          <input type="text" name="tf_grid" placeholder="e.g. 1,2,3,4,6" />
+          <label class="muted">tv_grid</label>
+          <input type="text" name="tv_grid" placeholder="e.g. 1,2,3,4,6,12,24" />
+          <label class="muted">min_meet</label>
+          <input type="text" name="min_meet" placeholder="e.g. 10" />
+          <button class="btn2" type="submit">生成 guide.yaml</button>
+        </div>
+        <p class="muted" style="margin-top:10px;">
+          说明：不同 stage 只会读取自己相关字段；其余字段会忽略。
+        </p>
+      </form>
+    </div>
+
+    <div class="card">
+      <h3>Guidance（schema 驱动表单）</h3>
+      <p class="muted">每个 stage 的字段由框架内置 schema 渲染；提交后自动写入对应 stage 的 <code>guide.yaml</code>。</p>
+      {% for sid, schema in guidance_schemas.items() %}
+        <div style="border-top:1px solid #e5e7eb; padding-top:12px; margin-top:12px;">
+          <h4 style="margin:0 0 8px 0;"><code>{{ sid }}</code> — {{ schema.title }}</h4>
+          <form method="post" action="/run/guide_dynamic/{{ run_id }}">
+            <input type="hidden" name="stage_id" value="{{ sid }}" />
+            <div style="display:flex; gap:10px; align-items:flex-start; flex-wrap:wrap;">
+              {% for f in schema.fields %}
+                <div style="min-width:220px;">
+                  <div class="muted">{{ f.label }}</div>
+                  {% if f.field_type in ["int","float"] %}
+                    <input type="number" step="any" name="{{ f.name }}" placeholder="{{ f.placeholder }}" style="width:220px;" />
+                  {% elif f.field_type == "bool" %}
+                    <label class="muted" style="display:flex; gap:8px; align-items:center;">
+                      <input type="checkbox" name="{{ f.name }}" value="true" />
+                      true
+                    </label>
+                  {% elif f.field_type in ["int_list","str_list"] %}
+                    <textarea name="{{ f.name }}" placeholder="{{ f.placeholder }}" style="width:220px; min-height:72px;"></textarea>
+                  {% else %}
+                    <input type="text" name="{{ f.name }}" placeholder="{{ f.placeholder }}" style="width:220px;" />
+                  {% endif %}
+                  {% if f.help %}
+                    <div class="muted" style="font-size:12px;">{{ f.help }}</div>
+                  {% endif %}
+                </div>
+              {% endfor %}
+            </div>
+            <button class="btn2" type="submit" style="margin-top:10px;">保存到 guide.yaml</button>
+          </form>
+
+          {% set g = stage_guidance.get(sid) %}
+          {% if g and (g.get("guide.yaml") or g.get("guide.yml") or g.get("guide.json") or g.get("guide.txt")) %}
+            <details style="margin-top:10px;">
+              <summary class="muted">查看当前已保存 guidance</summary>
+              {% if g.get("guide.yaml") %}
+                <div class="muted" style="margin-top:8px;"><code>guide.yaml</code></div>
+                <pre>{{ g.get("guide.yaml") }}</pre>
+              {% endif %}
+              {% if g.get("guide.yml") %}
+                <div class="muted" style="margin-top:8px;"><code>guide.yml</code></div>
+                <pre>{{ g.get("guide.yml") }}</pre>
+              {% endif %}
+              {% if g.get("guide.json") %}
+                <div class="muted" style="margin-top:8px;"><code>guide.json</code></div>
+                <pre>{{ g.get("guide.json") }}</pre>
+              {% endif %}
+              {% if g.get("guide.txt") %}
+                <div class="muted" style="margin-top:8px;"><code>guide.txt</code></div>
+                <pre>{{ g.get("guide.txt") }}</pre>
+              {% endif %}
+            </details>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+
+    {% if paused %}
+    <div class="card">
+      <h3>Paused</h3>
+      <pre>{{ paused }}</pre>
+      <div style="display:flex; gap:10px; align-items:center;">
+        <form method="post" action="/run/approve/{{ run_id }}">
+          <input type="hidden" name="stage_id" value="{{ paused.stage_id }}" />
+          <input type="hidden" name="when" value="{{ paused.when }}" />
+          <button class="btn" type="submit">Approve</button>
+        </form>
+        <form method="post" action="/run/reject/{{ run_id }}">
+          <input type="hidden" name="stage_id" value="{{ paused.stage_id }}" />
+          <input type="hidden" name="when" value="{{ paused.when }}" />
+          <input type="text" name="reason" placeholder="reject reason" />
+          <button class="btn2" type="submit">Reject</button>
+        </form>
+      </div>
+      <p class="muted" style="margin-top:8px;">Approve 后再点击“执行”即可继续（断点续跑）。</p>
+    </div>
+    {% endif %}
+
+    <div class="card">
+      <h3>Pipeline stages</h3>
+      {% if stage_list and stage_list|length > 0 %}
+        <ul>
+          {% for s in stage_list %}
+            {% set sid = s.stage_id %}
+            {% set st = stage_status.get(sid) %}
+            <li>
+              <code>{{ sid }}</code> — {{ s.title }}
+              {% if st %}
+                {% if st.ok %}
+                  <span class="muted"> · OK</span>
+                {% else %}
+                  <span class="muted"> · FAIL</span>
+                {% endif %}
+                {% if st.error %}
+                  <div class="muted"><code>{{ st.error }}</code></div>
+                {% endif %}
+                {% if st.artifacts %}
+                  <div class="muted">artifacts:</div>
+                  <ul>
+                    {% for k,v in st.artifacts.items() %}
+                      <li><code>{{ k }}</code>: <code>{{ v }}</code></li>
+                    {% endfor %}
+                  </ul>
+                {% endif %}
+              {% else %}
+                <span class="muted"> · pending / skipped</span>
+              {% endif %}
+
+              {% set g = stage_guidance.get(sid) %}
+              {% set gs = stage_guidance_summary.get(sid) %}
+              {% if gs and gs.override_keys and gs.override_keys|length > 0 %}
+                <details style="margin-top:8px;">
+                  <summary class="muted">本 stage 参数摘要（override / used / effective）</summary>
+                  <div class="muted">root_key: <code>{{ gs.root_key }}</code></div>
+                  <div class="muted">override keys: <code>{{ gs.override_keys }}</code></div>
+                  <div class="muted">used keys: <code>{{ gs.used_keys }}</code></div>
+                  {% if gs.missing_in_used and gs.missing_in_used|length > 0 %}
+                    <div class="muted">⚠ missing in guidance.used: <code>{{ gs.missing_in_used }}</code></div>
+                  {% endif %}
+                  {% if gs.missing_in_effective and gs.missing_in_effective|length > 0 %}
+                    <div class="muted">⚠ missing in effective_config: <code>{{ gs.missing_in_effective }}</code></div>
+                  {% endif %}
+                  <div class="muted" style="margin-top:8px;">overrides</div>
+                  <pre>{{ gs.overrides }}</pre>
+                  {% if gs.used_keys and gs.used_keys|length > 0 %}
+                    <div class="muted" style="margin-top:8px;">used (from guidance.used.json)</div>
+                    <pre>{{ gs.used }}</pre>
+                  {% endif %}
+                </details>
+              {% endif %}
+              {% if g %}
+                <details style="margin-top:8px;">
+                  <summary class="muted">guidance（当前配置/最近使用）</summary>
+                  {% for k,v in g.items() %}
+                    <div class="muted" style="margin-top:8px;"><code>{{ k }}</code></div>
+                    <pre>{{ v }}</pre>
+                  {% endfor %}
+                </details>
+              {% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="muted">manifest 中暂无 pipeline 信息。请先执行一次。</p>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <h3>paper_draft.md</h3>
+      <p class="muted">
+        原文：<a href="/raw/runs/{{ run_id }}/paper">/raw/runs/{{ run_id }}/paper</a>
+      </p>
+      <pre>{{ paper }}</pre>
+    </div>
+
+    <div class="card">
+      <h3>audit.json</h3>
+      <p class="muted">
+        原文：<a href="/raw/runs/{{ run_id }}/audit">/raw/runs/{{ run_id }}/audit</a>
+      </p>
+      <pre>{{ audit }}</pre>
+    </div>
+
+    <div class="card">
+      <h3>manifest.json</h3>
+      <pre>{{ manifest }}</pre>
+    </div>
+
+    <div class="card">
+      <h3>study_spec.snapshot.yaml</h3>
+      <pre>{{ spec }}</pre>
+    </div>
+  </body>
+</html>
+

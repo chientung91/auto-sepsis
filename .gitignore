@@ -1,0 +1,14 @@
+.DS_Store
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+
+# data & artifacts
+artifacts/
+final_data/
+
+# local plans/snapshots (contain local paths)
+# (artifacts/ 已整体忽略；这里列出是为了强调不要上传快照)
+

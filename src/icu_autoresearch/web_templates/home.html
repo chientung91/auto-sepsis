@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ICU AutoResearch（本地）</title>
+    <style>
+      body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial; margin: 24px; }
+      .row { display: flex; gap: 16px; align-items: flex-start; }
+      .col { flex: 1; min-width: 360px; }
+      textarea { width: 100%; min-height: 520px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas; font-size: 12px; }
+      pre { background: #f6f8fa; padding: 12px; overflow: auto; }
+      .card { border: 1px solid #e5e7eb; border-radius: 10px; padding: 16px; }
+      .btn { padding: 8px 12px; border: 1px solid #111827; border-radius: 8px; background: #111827; color: white; cursor: pointer; }
+      .btn2 { padding: 8px 12px; border: 1px solid #111827; border-radius: 8px; background: white; color: #111827; cursor: pointer; }
+      .muted { color: #6b7280; }
+      ul { margin: 8px 0 0 18px; }
+      .ok { color: #065f46; font-weight: 600; }
+      .bad { color: #991b1b; font-weight: 600; }
+    </style>
+  </head>
+  <body>
+    <h2>ICU AutoResearch（本地）</h2>
+    <p class="muted">编辑/粘贴 <code>study_spec.yaml</code> → 校验 → 初始化 run → 执行 → 浏览产物。</p>
+
+    <div class="row">
+      <div class="col card">
+        <h3>研究定义（study_spec.yaml）</h3>
+        <form method="post" action="/validate">
+          <input type="hidden" name="base_dir" value="." />
+          <textarea name="spec_text">{{ spec_text }}</textarea>
+          <div style="display:flex; gap:10px; margin-top:12px;">
+            <button class="btn2" type="submit">校验</button>
+          </div>
+        </form>
+
+        <form method="post" action="/run/init" style="margin-top:10px;">
+          <input type="hidden" name="base_dir" value="." />
+          <input type="hidden" name="spec_text" value="{{ spec_text | e }}" />
+          <div style="display:flex; gap:10px; align-items:center; margin-bottom:10px;">
+            <label class="muted">模式</label>
+            <select name="mode">
+              <option value="full-auto">full-auto</option>
+              <option value="gate-only">gate-only</option>
+              <option value="checkpoint">checkpoint</option>
+              <option value="step-by-step">step-by-step</option>
+              <option value="co-pilot">co-pilot</option>
+              <option value="custom">custom</option>
+            </select>
+            <input type="text" name="gate_stages" placeholder="gate stages (逗号分隔，可选)" style="flex:1;" />
+          </div>
+          <button class="btn" type="submit">初始化 run</button>
+        </form>
+
+        {% if result %}
+        <div style="margin-top:14px;">
+          {% if result.ok %}
+            <div class="ok">OK：spec 可执行</div>
+          {% else %}
+            <div class="bad">失败：spec 不可执行</div>
+          {% endif %}
+          {% if result.warnings and result.warnings|length > 0 %}
+            <div class="muted" style="margin-top:8px;">Warnings</div>
+            <ul>
+              {% for w in result.warnings %}
+                <li>{{ w }}</li>
+              {% endfor %}
+            </ul>
+          {% endif %}
+          {% if result.errors and result.errors|length > 0 %}
+            <div class="muted" style="margin-top:8px;">Errors</div>
+            <ul>
+              {% for e in result.errors %}
+                <li>{{ e }}</li>
+              {% endfor %}
+            </ul>
+          {% endif %}
+        </div>
+        {% endif %}
+      </div>
+
+      <div class="col card">
+        <h3>Runs</h3>
+        {% if runs and runs|length > 0 %}
+          <ul>
+            {% for r in runs %}
+              <li>
+                <a href="/runs/{{ r.run_id }}">{{ r.run_id }}</a>
+                <span class="muted">
+                  {% if r.has_paper %} · paper{% endif %}
+                  {% if r.has_audit %} · audit{% endif %}
+                </span>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="muted">暂无 runs。先点“初始化 run”。</p>
+        {% endif %}
+        <p class="muted" style="margin-top:12px;">
+          输出目录：<code>artifacts/runs/</code>
+        </p>
+      </div>
+    </div>
+  </body>
+</html>
+

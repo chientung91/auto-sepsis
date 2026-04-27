@@ -1,0 +1,56 @@
+project:
+  name: "icu-local-study"
+
+# 发布版示例配置：
+# - 不包含任何真实数据路径
+# - 不包含任何敏感字段值
+# - 用于指导用户在本地放置 final_data/ 后运行
+
+data:
+  data_dir: "final_data"
+  tables:
+    inward:
+      file: "v_qh_patient_inward.xlsx"
+      sheet: "Sheet1"
+      keys: ["INWARD_VISIT_ID"]
+      time_cols: ["IN_TIME", "OUT_TIME"]
+      pii_cols: ["PATIENT_NAME"]
+    emr:
+      file: "v_qh_patient_emr.xlsx"
+      sheet: "Sheet1"
+      keys: ["INWARD_VISIT_ID"]
+      time_cols: ["EMR_TIME"]
+    diagnose:
+      file: "v_patient_emr_diagnose.xlsx"
+      sheet: "SQL Results"
+      keys: ["INWARD_VISIT_ID"]
+      time_cols: ["TIME_POINT"]
+    nursing:
+      file: "v_qh_patient_nursing_meno.xlsx"
+      sheet: "SQL Results"
+      keys: ["INWARD_VISIT_ID"]
+      time_cols: ["TIME_POINT"]
+    order:
+      file: "v_qh_patient_order.xlsx"
+      sheet: "Sheet1"
+      keys: ["INWARD_VISIT_ID"]
+      time_cols: ["ENTER_TIME", "START_TIME", "STOP_TIME"]
+    lab_result:
+      file: "v_qh_patient_lab_result.xlsx"
+      sheet: "Sheet1"
+      keys: ["INWARD_VISIT_ID"]
+      time_cols: ["LAB_RESULT_TIME"]
+    sign:
+      file: "v_qh_patient_sign.xlsx"
+      sheet: "Sheet1"
+      keys: ["INWARD_VISIT_ID"]
+      time_cols: ["TIME_POINT"]
+
+runtime:
+  random_seed: 42
+
+hitl:
+  mode: "full-auto"          # full-auto | gate-only | checkpoint | step-by-step | co-pilot | custom
+  gate_stages: ["90_quality_gate"]
+  stage_policies: {}
+
